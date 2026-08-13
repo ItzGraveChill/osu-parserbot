@@ -4,6 +4,8 @@ use osuparser::{parsing_scores, pars_score_bestgame};
 
 use teloxide::{prelude::*, utils::command::BotCommands, types::*, dispatching::dialogue::*};
 
+
+// создания перечисления команд, используемых ботов
 #[derive(BotCommands, Clone)]
 #[command(rename_rule = "lowercase", description = "Команды, поддерживаемые ботом")]
 enum Command {
@@ -12,11 +14,12 @@ enum Command {
     
 }
 
+// выделение памяти для стейтов в диалоге
 type TypePartDialogue = Dialogue<State, InMemStorage<State>>;
 type HandlerResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
 
-
+// создание перечисления для хранение типов стейтов
 #[derive(Clone, Default)]
 enum State {
     #[default]
@@ -31,14 +34,20 @@ enum State {
 
 #[tokio::main]
 async fn main() {
+
+    // установка нужного криптопровайдера
     rustls::crypto::ring::default_provider().install_default().expect("Не удалось инициализировать криптопровайдер");
 
+
+    // импортирование наших енв переменных в проект (токен бота, форму логов, клиент айди и токен апи от осу)
     dotenvy::dotenv().ok();
     pretty_env_logger::init();
     log::info!("Your bot is starting...");
 
     let bot = Bot::from_env();
 
+
+    // создание обработчика, который фильтрует сообщения в зависимости от стейтов
     let schema = Update::filter_message()
     .enter_dialogue::<Message, InMemStorage<State>, State>()
     .branch(dptree::entry().filter_command::<Command>().endpoint(command_handler))
@@ -46,6 +55,8 @@ async fn main() {
     .branch(dptree::case![State::InputGameMode].endpoint(input_game_mode))
     .branch(dptree::case![State::InputName { game_mode }].endpoint(input_name));
 
+
+    //собирает бота с помощью обработчика и соединения к апи телеграмма
     Dispatcher::builder(bot, schema)
     .dependencies(dptree::deps![InMemStorage::<State>::new()])
     .build()
@@ -55,6 +66,8 @@ async fn main() {
     
 }
 
+
+// создание первой клавиаатуры, которая встречает при вводе команды /start
 fn make_keyboard() -> KeyboardMarkup {
     
     let btn1 = KeyboardButton::new("Посмотреть профиль");
@@ -66,6 +79,11 @@ fn make_keyboard() -> KeyboardMarkup {
     KeyboardMarkup::new(keyboard).resize_keyboard()
 
 }
+
+
+
+// создание клавиатуры, которая нужна для обработки соответсвующего гейммода в осу,
+//  чтобы пользователю не нужно было вводить вручную(если не указыf
 
 fn make_keyboard_profile() -> KeyboardMarkup {
     
@@ -88,10 +106,14 @@ fn make_keyboard_profile() -> KeyboardMarkup {
     KeyboardMarkup::new(keyboard).resize_keyboard()
 }
 
+// функция, обрабатывающая команды
 async fn command_handler(bot: Bot, msg: Message, cmd: Command) -> HandlerResult {
 
+    // прикрепляем клавиатуру к переменной
     let my_keyboard = make_keyboard();
 
+
+    // обрабатываются команды cmd = Command
     match cmd {
         Command::Start => { bot.send_message(msg.chat.id, Command::descriptions().to_string()).reply_markup(my_keyboard)
             .await?; }
@@ -101,8 +123,12 @@ async fn command_handler(bot: Bot, msg: Message, cmd: Command) -> HandlerResult 
 }
 async fn start(bot: Bot, msg: Message, dialogue: TypePartDialogue) -> HandlerResult {
     
+
+    // также прикрепляем клавиатуру к переменной
     let keyboard_start = make_keyboard_profile();
     
+
+    // проверяем, отправил ли нам пользователь текст или фотографию
     if let Some(text) = msg.text() {
         match text {
             "Посмотреть профиль" => { bot.send_message(msg.chat.id, "Выберите режим игры, в котором вы хотите посмотреть статистику профиля").reply_markup(keyboard_start).await?;
@@ -115,7 +141,11 @@ async fn start(bot: Bot, msg: Message, dialogue: TypePartDialogue) -> HandlerRes
         
 }
 
+
+// функция, обрабатывающая гейм мод игрока
 async fn input_game_mode (bot: Bot, msg: Message, dialogue: TypePartDialogue) -> HandlerResult {
+
+    // проверяем, отправил ли нам пользователь текст или фотографию
     if let Some(text) = msg.text() {
         match text {
             "Посмотреть статистику в любимом режиме" => { bot.send_message(msg.chat.id, "Отлично, теперь введите ваш ник в осу").await?;
@@ -137,6 +167,8 @@ async fn input_game_mode (bot: Bot, msg: Message, dialogue: TypePartDialogue) ->
                    dialogue.update(State::InputGameMode).await?; },
         }
     }
+
+    // обрабатывает ошибку(она о приоре никогда не случится)
     else {
         bot.send_message(msg.chat.id, "Ошибка").await?;
         dialogue.update(State::InputGameMode).await?;
@@ -146,6 +178,8 @@ async fn input_game_mode (bot: Bot, msg: Message, dialogue: TypePartDialogue) ->
     Ok(())
 }
 
+
+//обработка юзер нейма пользователя и вывод сообщения
 async fn input_name(bot: Bot, msg: Message, dialogue: TypePartDialogue, game_mode: String ) -> HandlerResult {
     let my_keyboard = make_keyboard();
     if let Some(username) = msg.text() {
