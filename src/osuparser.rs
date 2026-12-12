@@ -13,6 +13,7 @@ pub struct Stats {
     pub country: String,
     pub country_rank: u32,
     pub global_rank: u32,
+    pub avatar_url : String,
 }
 
 // создание структуры для хранение статистики в любимом режиме
@@ -22,9 +23,19 @@ pub struct StatsBestgame {
     pub country_rank: u32,
     pub global_rank: u32,
     pub gamemode: String,
+    pub avatar_url: String,
 }
 
-use rosu_v2::prelude::*;
+pub struct Rank {
+    
+    pub global_rank : i64,
+
+    pub country_rank : i64,
+
+
+}
+
+use rosu_v2::{model::user::UserBeatmapsetsKind::Favourite, prelude::*, request};
 
 //функция, импортирующая с .env client_id и api_token
 async fn osu_connect() -> Result<Osu, OsuError> {
@@ -75,9 +86,10 @@ pub async fn parsing_scores(username: &str, gamemode: &str) -> Result<Stats, Osu
 
     // готовим перменные для записи данных
     let mut user_pp = 0.0;
-    let mut user_country = get_user.country.to_string();
+    let user_country = get_user.country.to_string();
     let mut user_countryrank = 0;
     let mut user_globalrank = 0;
+    let user_avatarurl: String = get_user.avatar_url.to_string();
 
 
 
@@ -85,9 +97,10 @@ pub async fn parsing_scores(username: &str, gamemode: &str) -> Result<Stats, Osu
     match get_user.statistics {
         Some(stats) => {
             user_pp = stats.pp;
-            user_country = get_user.country.to_string();
+            // user_country = get_user.country.to_string();
             user_countryrank = stats.country_rank.unwrap_or(0);
             user_globalrank = stats.global_rank.unwrap_or(0);
+            // user_avatar_url = get_user.avatar_url.to_string();
         },
 
         None => {},
@@ -100,6 +113,7 @@ pub async fn parsing_scores(username: &str, gamemode: &str) -> Result<Stats, Osu
         country: user_country,
         country_rank: user_countryrank,
         global_rank: user_globalrank,
+        avatar_url : user_avatarurl,
     };
     Ok(user_stats)
 
@@ -130,17 +144,19 @@ pub async fn pars_score_bestgame(username: &str) -> Result<StatsBestgame, OsuErr
 
     // готовим переменные
     let mut user_pp = 0.0;
-    let mut user_country = end_get_user.country.to_string();
+    let user_country = end_get_user.country.to_string();
     let mut user_countryrank = 0;
     let mut user_globalrank = 0;
     let mut user_gamemode = "осу!стандарт";
+    let user_avatarurl: String = end_get_user.avatar_url.to_string();
+
 
 
     // записываем данные
     match end_get_user.statistics {
             Some(stats) => {
             user_pp = stats.pp;
-            user_country = end_get_user.country.to_string();
+            // user_country = end_get_user.country.to_string();
             user_countryrank = stats.country_rank.unwrap_or(0);
             user_globalrank = stats.global_rank.unwrap_or(0);
             user_gamemode = match favorite_gamemode {
@@ -164,11 +180,62 @@ pub async fn pars_score_bestgame(username: &str) -> Result<StatsBestgame, OsuErr
         country_rank: user_countryrank,
         global_rank: user_globalrank,
         gamemode: user_gamemode.to_string(),
+        avatar_url :  user_avatarurl,
     };
 
 
     Ok(user_stats)
 
     
+
+}
+
+
+// проверяет, существует ли такой пользователь в игре или нет
+pub async fn check_user(username: &str) -> Result<bool, OsuError> {
+    
+    let osu_connection = osu_connect().await?;
+
+    let check_user = osu_connection.user(username).await;
+
+    match check_user {
+
+        Ok(_) => Ok(true),
+
+        Err(_) => Ok(false),
+
+    }
+}
+
+
+// получение ранга в осу
+pub async fn get_rank(username: &str) -> Result<Rank, OsuError> {
+
+    let osu = osu_connect().await?;
+
+    let user_extended = osu.user(username).await?;
+
+    let favourite_gamemode = user_extended.mode;
+
+    let request_osu = osu.user(username).mode(favourite_gamemode).await?;
+
+    
+    let result= match request_osu.statistics {
+
+        Some(stats) => Rank {
+            global_rank : stats.global_rank.unwrap_or(0) as i64,
+            country_rank : stats.country_rank.unwrap_or(0) as i64
+        },
+
+        None => Rank {
+            global_rank : 0,
+            country_rank : 0
+        }
+
+    };
+
+    Ok(result)
+
+
 
 }
